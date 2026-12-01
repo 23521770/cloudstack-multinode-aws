@@ -1,0 +1,116 @@
+# CloudStack multi-node AWS architecture: documentation/inventory only.
+# NOT Terraform, CloudFormation, or a deployable CloudStack config.
+# Statuses reflect project handover records; check AWS/CloudStack for current state.
+project: cloudstack-multinode-aws
+owner_workstream: Van
+record_basis: "Project runbook and TV2 handover; not live discovery"
+aws:
+  region: ap-southeast-1
+  availability_zone: ap-southeast-1a
+  vpc:
+    name: cloudstack-vpc
+    cidr: 10.20.0.0/16
+  subnets:
+    public:
+      name: cloudstack-public
+      cidr: 10.20.1.0/24
+      role: ingress-and-nat-infrastructure
+    management:
+      name: cloudstack-private
+      cidr: 10.20.10.0/24
+      public_ip: false
+      route_table: cloudstack-private-rt
+    compute:
+      name: cloudstack-compute
+      cidr: 10.20.20.0/24
+      public_ip: false
+      route_table: cloudstack-private-rt
+      attribution: "Mai (TV2)"
+  network_access:
+    ssh: "EC2 Instance Connect Endpoint (EICE), remote TCP 22"
+    private_egress: NAT Gateway
+    security_groups:
+      management: cloudstack-mgmt-sg
+      compute: cloudstack-compute-sg
+      eice: cloudstack-eice-sg
+  ec2:
+    management:
+      hostname: cloudstack-management
+      instance_id_recorded: i-0b61446ae8869c97c
+      instance_type_recorded: m7i-flex.large
+      private_ipv4: 10.20.10.10
+      os: Ubuntu 24.04 LTS
+      services: [cloudstack-management, mysql, nfs-server]
+      deployment_status: observed_in_prior_project_steps
+    compute_1:
+      hostname: kvm-host-1
+      instance_id_recorded: i-06d31685899567d21
+      instance_type_recorded: m7i-flex.large
+      private_ipv4: 10.20.20.11
+      hypervisor: KVM-libvirt
+      deployment_status: observed_in_tv2_handover
+      attribution: "Mai (TV2)"
+    compute_2:
+      hostname: kvm-host-2
+      instance_type_planned: m7i-flex.large
+      private_ipv4_planned: 10.20.20.12
+      deployment_status: planned_in_tv2_handover_not_reverified
+      attribution: "Dan (TV3)"
+cloudstack:
+  version_recorded: 4.23.0.0
+  management_endpoint_local: "http://127.0.0.1:8080/client/"
+  mysql:
+    major_version: 8
+    schemas: [cloud, cloud_usage]
+    credentials: "NOT STORED IN REPO"
+  networking:
+    approach: "VXLAN overlay maintained by TV2"
+    subnet: 192.168.56.0/24
+    gateway: 192.168.56.1
+    mtu_recorded: 1500
+    udp_port: 4789
+    bridges:
+      cloudbr0:
+        vni: 100
+        traffic: [management, storage, public]
+      cloudbr1:
+        vni: 200
+        traffic: [guest]
+    node_addresses:
+      management: 192.168.56.10
+      compute_1: 192.168.56.11
+      compute_2_planned: 192.168.56.12
+  zone_design:
+    networking_mode: Advanced
+    hypervisor: KVM
+    pod:
+      gateway: 192.168.56.1
+      netmask: 255.255.255.0
+      reserved_system_ip_start: 192.168.56.50
+      reserved_system_ip_end: 192.168.56.99
+    public_ips:
+      gateway: 192.168.56.1
+      netmask: 255.255.255.0
+      start: 192.168.56.100
+      end: 192.168.56.149
+      vlan: untagged
+    guest_vlan_range: "100-200"
+  storage:
+    primary:
+      protocol: NFS
+      server: 10.20.10.10
+      export_path: /export/primary
+      scope: cluster
+    secondary:
+      protocol: NFS
+      server: 10.20.10.10
+      export_path: /export/secondary
+security:
+  public_access_to_management_ui: false
+  ssh_keys_in_repo: false
+  passwords_in_repo: false
+notes:
+  - "IP addresses and instance IDs are project references, NOT real-time AWS state."
+  - "Do not apply this YAML directly to AWS or CloudStack."
+  - "Actual Zone/Cluster/Host state must be verified in CloudStack UI."
+  - "NAT Gateway and EBS may incur charges when instances are stopped."
